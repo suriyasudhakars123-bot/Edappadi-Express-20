@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Deployed EDAPPADI EXPRESS backend URL (e.g. https://your-app.run.app)'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -36,6 +41,64 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Fix APK startup crash guards
+        run: |
+          python3 - << 'EOF'
+          with open('src/lib/api.ts', 'r', encoding='utf-8') as f:
+              api = f.read()
+          old_api = "const data = (await response.json().catch(() => ({}))) as Record<string, unknown>;"
+          new_api = (
+              "const contentType = response.headers.get('content-type') || '';\n"
+              "  const isJson = contentType.includes('application/json');\n"
+              "  const data = (isJson ? await response.json().catch(() => ({})) : {}) as Record<string, unknown>;\n"
+              "  if (response.ok && response.status !== 204 && !isJson && path.startsWith('/api/')) {\n"
+              "    throw new ApiError('Backend server URL not connected', 503, {});\n"
+              "  }"
+          )
+          if old_api in api:
+              with open('src/lib/api.ts', 'w', encoding='utf-8') as f:
+                  f.write(api.replace(old_api, new_api, 1))
+              print('Patched src/lib/api.ts')
+
+          with open('src/App.tsx', 'r', encoding='utf-8') as f:
+              app = f.read()
+          app = (
+              app
+              .replace(
+                  'setLocations(locRes.locations);',
+                  'const safeLocations = Array.isArray(locRes.locations) ? locRes.locations : [];\n      setLocations(safeLocations);',
+                  1,
+              )
+              .replace(
+                  'setCategories(catRes.categories);',
+                  'setCategories(Array.isArray(catRes.categories) ? catRes.categories : []);',
+                  1,
+              )
+              .replace(
+                  'locRes.locations.find((l) => l.id === prev.id) || locRes.locations[0] || null',
+                  'safeLocations.find((l) => l.id === prev.id) || safeLocations[0] || null',
+              )
+              .replace(
+                  'locRes.locations.find((l) => l.is_active === 1) || locRes.locations[0] || null',
+                  'safeLocations.find((l) => l.is_active === 1) || safeLocations[0] || null',
+              )
+              .replace('if (locRes.locations.some(', 'if (safeLocations.some(')
+              .replace(
+                  'setProducts(res.products);',
+                  'setProducts(Array.isArray(res.products) ? res.products : []);',
+                  1,
+              )
+              .replace(
+                  'setLocationUnavailable(res.locationUnavailable);',
+                  'setLocationUnavailable(Boolean(res.locationUnavailable));',
+                  1,
+              )
+          )
+          with open('src/App.tsx', 'w', encoding='utf-8') as f:
+              f.write(app)
+          print('Patched src/App.tsx')
+          EOF
 
       - name: Set up Java 21 (Temurin)
         uses: actions/setup-java@v4
@@ -70,6 +133,8 @@ jobs:
         run: npm run lint
 
       - name: Build web assets and sync Capacitor Android
+        env:
+          VITE_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.VITE_API_BASE_URL || '' }}
         run: |
           npm run build
           npx cap sync android
