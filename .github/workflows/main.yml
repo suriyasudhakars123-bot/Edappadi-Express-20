@@ -1,3 +1,17 @@
+Rolldown failed to resolve import "react-is" from
+".../node_modules/recharts/es6/util/ReactUtils.js"
+```[cite: 31]
+
+Munnadi namma **`--legacy-peer-deps`** add pannadhala `npm`, **`recharts`** package-ku thevaiyana **`react-is`** peer dependency-a install pannama skip panniduchu[cite: 1, 31]. (Unga ZIP-la irukkura `bun.lock`-la idhu **`react-is@19.3.1`** nu irukku, aana `package.json`-la direct-ah list aagala.) *(Summary page-la theriyura yellow warnings — Node.js 20 / `setup-java v4` deprecated — build-a stop pannadhu, adha ignore pannidalam[cite: 32].)*
+
+### Fix panra steps (Full `main.yml` code — direct paste)
+
+Partial-ah edit panni YAML syntax error varaama irukka, **`main.yml`** file-kulla irukkura old text ellathayum delete pannitu, keela irukkura **full code**-a appadiye paste pannunga:
+
+1. **`Edappadi-Express-20`** repo → **`.github/workflows/main.yml`** open panni top-right **Pencil (Edit)** icon tap pannunga.
+2. Ulla irukkura **ella lines-aiyum select panni delete pannitu**, keela irukkura code-a paste pannunga (line 1 `name:` ku munnadi extra space irukka koodadhu):
+
+```yaml
 name: Build EDAPPADI EXPRESS Android APK
 
 on:
@@ -61,7 +75,9 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
 
       - name: Install dependencies
-        run: npm install --legacy-peer-deps
+        run: |
+          npm install --legacy-peer-deps
+          npm install --no-save --legacy-peer-deps react-is@19.3.1
 
       - name: Type-check web app
         continue-on-error: true
