@@ -1,6 +1,80 @@
-ls
-unzip -o "edappadi-express-android-capacitor (3).zip"
-rm "edappadi-express-android-capacitor (3).zip"
-git add .
-git commit -m "upload edappadi express app"
-git push origin main
+name: Build EDAPPADI EXPRESS Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unzip app source files
+        run: |
+          ZIP_FILE="$(find . -path './.git' -prune -o -name '*android-capacitor*.zip' -print | head -n 1)"
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE="$(find . -path './.git' -prune -o -name '*.zip' -print | head -n 1)"
+          fi
+          echo "Using ZIP: $ZIP_FILE"
+          test -n "$ZIP_FILE"
+          unzip -o "$ZIP_FILE"
+          if [ ! -f "package.json" ] || [ ! -f "android/gradlew" ]; then
+            echo "::error::Missing package.json or android/gradlew at root. Please upload edappadi-express-android-capacitor (3).zip."
+            ls -la
+            exit 1
+          fi
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Type-check web app
+        continue-on-error: true
+        run: npm run lint
+
+      - name: Build web assets and sync Capacitor Android
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+          mkdir -p ../dist-apk-debug
+          cp app/build/outputs/apk/debug/app-debug.apk ../dist-apk-debug/EDAPPADI-EXPRESS.apk
+          test -s ../dist-apk-debug/EDAPPADI-EXPRESS.apk
+          ls -lh ../dist-apk-debug/EDAPPADI-EXPRESS.apk
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: EDAPPADI-EXPRESS-APK
+          path: dist-apk-debug/EDAPPADI-EXPRESS.apk
+          if-no-files-found: error
+          retention-days: 30
