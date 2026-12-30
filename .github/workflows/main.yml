@@ -9,7 +9,7 @@ on:
       api_base_url:
         description: 'Deployed EDAPPADI EXPRESS backend URL'
         required: false
-        default: https://edappadi-express20.ai.studio
+        default: 'https://edappadi-express20.ai.studio'
 
 permissions:
   contents: write
